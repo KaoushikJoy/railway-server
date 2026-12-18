@@ -93,6 +93,16 @@ function connectTestWs({ port, path }) {
           socket.destroy();
           return;
         }
+        const acceptMatch = head.match(/^Sec-WebSocket-Accept:\s*(.+)$/mi);
+        const expectedAccept = crypto
+          .createHash('sha1')
+          .update(`${wsKey}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
+          .digest('base64');
+        if (!acceptMatch || acceptMatch[1].trim() !== expectedAccept) {
+          reject(new Error(`Invalid Sec-WebSocket-Accept: expected ${expectedAccept}, got ${acceptMatch ? acceptMatch[1].trim() : 'missing'}`));
+          socket.destroy();
+          return;
+        }
         upgraded = true;
         resolve({
           sendText: (str) => socket.write(buildClientMaskedFrame(0x1, Buffer.from(str, 'utf8'))),
@@ -185,6 +195,43 @@ test('relay isolates rooms and forwards targeted JSON and zero-Base64 binary fra
     clientA1.close();
     clientA2.close();
     clientOtherRoom.close();
+    await new Promise((r) => server.close(r));
+  }
+});
+
+test('upgrade handshake matches official RFC 6455 Sec-WebSocket-Accept vector', async () => {
+  const server = createRelayServer();
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const { port } = server.address();
+  try {
+    const accept = await new Promise((resolve, reject) => {
+      const socket = net.createConnection({ host: '127.0.0.1', port });
+      let buf = '';
+      socket.on('connect', () => {
+        socket.write(
+          [
+            'GET /ws?room=ABC123&role=client&deviceId=KRC-RFC HTTP/1.1',
+            `Host: 127.0.0.1:${port}`,
+            'Upgrade: websocket',
+            'Connection: Upgrade',
+            'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==',
+            'Sec-WebSocket-Version: 13',
+            '\r\n',
+          ].join('\r\n'),
+        );
+      });
+      socket.on('data', (chunk) => {
+        buf += chunk.toString('utf8');
+        if (buf.includes('\r\n\r\n')) {
+          const match = buf.match(/^Sec-WebSocket-Accept:\s*(.+)$/mi);
+          socket.destroy();
+          resolve(match ? match[1].trim() : '');
+        }
+      });
+      socket.on('error', reject);
+    });
+    assert.equal(accept, 's3pPLMBiTxaQ9kYGzzhZRbK+xOo=');
+  } finally {
     await new Promise((r) => server.close(r));
   }
 });

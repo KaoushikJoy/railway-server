@@ -3,7 +3,7 @@
 const http = require('node:http');
 const crypto = require('node:crypto');
 
-const WS_MAGIC_GUID = '258EAFA5-E914-47FA-95CA-C5AB0DC85B11';
+const WS_MAGIC_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const OPCODE_CONTINUATION = 0x0;
 const OPCODE_TEXT = 0x1;
 const OPCODE_BINARY = 0x2;
@@ -62,6 +62,7 @@ class RelayPeerSocket {
     this.onClose = null;
 
     this.socket.setNoDelay(true);
+    this.socket.setKeepAlive(true, 15_000);
     this.socket.on('data', (chunk) => this._onData(chunk));
     this.socket.on('close', () => this._handleClosed());
     this.socket.on('error', () => this._handleClosed());
@@ -309,6 +310,13 @@ function createRelayServer({
 
     if (!roomKey || (role !== 'host' && role !== 'client') || !deviceId) {
       socket.write('HTTP/1.1 400 Bad Request\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+
+    const upgradeHeader = String(req.headers.upgrade || '').trim().toLowerCase();
+    if (upgradeHeader !== 'websocket') {
+      socket.write('HTTP/1.1 426 Upgrade Required\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n');
       socket.destroy();
       return;
     }
