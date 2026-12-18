@@ -1,0 +1,13 @@
+{
+  "name": "kr-listen-relay",
+  "version": "1.0.0",
+  "description": "Zero-Base64 binary and JSON WebSocket relay for KR Listen remote room playback",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test server.test.cjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
